@@ -1,0 +1,49 @@
+---
+description: PostgreSQL/SQL 성능 최적화 규칙 (SP, 쿼리 작성·리뷰·개선 시)
+globs: **/*.sql
+alwaysApply: false
+---
+
+# SQL 성능 규칙
+
+## 필수 (우선 적용)
+
+- `SELECT *` 금지 — 필요 컬럼만 명시
+- 존재 여부: `COUNT(*) > 0` 대신 `EXISTS`
+- 대량 데이터 부재 확인: `NOT IN` 대신 `NOT EXISTS`
+- `OR` 조건은 `UNION ALL` 분리 검토 (인덱스 활용·스캔 범위 축소)
+- JOIN 전 `WHERE`로 각 테이블 행 수 먼저 줄인 뒤 조인
+
+## 쿼리 작성
+
+- 상위 N건만 필요하면 `LIMIT` 사용
+- `DISTINCT` 지양 — Sort 비용 큼. JOIN 조건·GROUP BY·중복 원인 제거로 대체
+- `ORDER BY` 컬럼에 인덱스 있는지 확인, 불필요한 정렬 제거
+- JOIN 시 큰 테이블은 서브쿼리/CTE로 필터 후 조인
+- `WHERE` 절 불필요한 `CAST`/`::type` 지양 — 비교 양쪽 타입 일치
+
+## 성능 개선 시 검증
+
+변경 전·후 반드시 실행 계획 확인:
+
+```sql
+EXPLAIN (ANALYZE, BUFFERS) <쿼리>;
+```
+
+## 예시
+
+```sql
+-- BAD: 존재 확인
+SELECT COUNT(*) FROM t WHERE id = 1 HAVING COUNT(*) > 0;
+
+-- GOOD
+SELECT EXISTS (SELECT 1 FROM t WHERE id = 1);
+
+-- BAD: JOIN 후 필터
+SELECT a.col FROM big_a a JOIN big_b b ON a.id = b.id WHERE a.status = 'Y';
+
+-- GOOD: 필터 후 JOIN
+SELECT a.col
+FROM (SELECT col, id FROM big_a WHERE status = 'Y') a
+JOIN big_b b ON a.id = b.id;
+```
